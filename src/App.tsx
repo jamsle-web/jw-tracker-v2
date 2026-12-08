@@ -47,7 +47,48 @@ type FocusSession = {
 };
 type Reminder = {id:string;title:string;date:string;time:string;repeat:string;enabled:boolean};
 type MeetingSchedule = {id:string;title:string;weekday:number;time:string};
-type MeetingPreparation = {id:string;date:string;meetingType:string;assignment:string;notes:string;done:boolean};
+
+type ParagraphComment = {
+  id: string;
+  paragraph: number | string;
+  primary: string;
+  deeper: string;
+  references?: string[];
+};
+
+type MeetingPreparation = {
+  // Campos originales: se conservan para compatibilidad
+  id: string;
+  date: string;
+  meetingType: string;
+  assignment: string;
+  notes: string;
+  done: boolean;
+
+  // Clasificación y estado
+  kind?: "meeting" | "group-outing" | "personal-ministry";
+  status?: "pending" | "prepared" | "completed";
+
+  // Preparación de reuniones
+  paragraphComments?: ParagraphComment[];
+  generalNotes?: string;
+  references?: string[];
+
+  // Predicación: información general
+  introduction?: string;
+  bibleText?: string;
+  durationMinutes?: number;
+
+  // Salidas grupales
+  videoOrPublication?: string;
+  questions?: string[];
+  groupInstructions?: string;
+  conclusion?: string;
+
+  // Preparación personal
+  possibleAnswers?: string[];
+  personalGoal?: string;
+};
 type StudyItem = {id:string;reference:string;notes:string;done:boolean};
 type StudyPlan = {id:string;title:string;goal:string;items:StudyItem[]};
 type FollowUp = {id:string;dueDate:string;category:string;nextStep:string;notes:string;done:boolean};
@@ -1343,7 +1384,27 @@ const saveTalk = async (form: TalkDraft) => {
   removeSyncedRecord("meetingSchedules",id);
   setToast(translate("Horario eliminado"));
 };
-  const saveMeetingPreparation=(preparation:MeetingPreparation)=>{update({meetingPreparations:[...data.meetingPreparations,preparation]});setToast(translate("Preparación guardada"));};
+ const saveMeetingPreparation = (preparation: MeetingPreparation) => {
+  const exists = data.meetingPreparations.some(
+    item => item.id === preparation.id
+  );
+
+  update({
+    meetingPreparations: exists
+      ? data.meetingPreparations.map(item =>
+          item.id === preparation.id ? preparation : item
+        )
+      : [...data.meetingPreparations, preparation]
+  });
+
+  setToast(
+    translate(
+      exists
+        ? "Preparación actualizada"
+        : "Preparación guardada"
+    )
+  );
+};
   const toggleMeetingPreparation=(id:string)=>update({meetingPreparations:data.meetingPreparations.map(item=>item.id===id?{...item,done:!item.done}:item)});
  const removeMeetingPreparation=(id:string)=>{
   removeSyncedRecord("meetingPreparations",id);
@@ -1776,42 +1837,927 @@ function CalendarPage({month,setMonth,selected,setSelected,events,add,edit,remov
  </>;
 }
 
-function MeetingsPage({schedules,preparations,saveSchedule,removeSchedule,savePreparation,togglePreparation,removePreparation}:any){
- const weekdays=Array.from({length:7},(_,day)=>new Intl.DateTimeFormat(getLocale(),{weekday:"long"}).format(new Date(2023,0,1+day)));
- const meetingTypes=["Reunión de entre semana","Reunión del fin de semana","Otra reunión"];
- const [showScheduleForm,setShowScheduleForm]=useState(false);
- const [showPreparationForm,setShowPreparationForm]=useState(false);
- const [schedule,setSchedule]=useState({title:"",weekday:"0",time:""});
- const [preparation,setPreparation]=useState({date:today(),meetingType:meetingTypes[0],assignment:"",notes:""});
- const orderedPreparations=[...preparations].sort((a:MeetingPreparation,b:MeetingPreparation)=>Number(a.done)-Number(b.done)||a.date.localeCompare(b.date));
- const submitSchedule=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();saveSchedule({id:uid(),title:schedule.title.trim(),weekday:Number(schedule.weekday),time:schedule.time});setSchedule({title:"",weekday:"0",time:""});setShowScheduleForm(false);};
- const submitPreparation=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();savePreparation({...preparation,id:uid(),assignment:preparation.assignment.trim(),notes:preparation.notes.trim(),done:false});setPreparation({date:today(),meetingType:meetingTypes[0],assignment:"",notes:""});setShowPreparationForm(false);};
- return <>
-  <PageHeading eyebrow={translate("REUNIONES Y PREPARACIÓN")} title={translate("Reuniones")} desc={translate("Configura tus horarios semanales y organiza tus asignaciones con notas personales.")} action={<button className="button primary" onClick={()=>setShowPreparationForm(value=>!value)}><Plus size={17}/> {translate("Nueva preparación")}</button>}/>
-  <div className="meeting-grid">
-   <section className="panel meeting-schedules">
-    <div className="panel-head"><div><div className="eyebrow">{translate("CALENDARIO CONGREGACIONAL")}</div><h3>{translate("Horario semanal")}</h3></div><button className="button secondary small" onClick={()=>setShowScheduleForm(value=>!value)}><Plus size={15}/> {translate("Añadir horario")}</button></div>
-    <p className="settings-copy">{translate("Añade los días y horas que correspondan a tu congregación. Se mostrarán como eventos recurrentes en el calendario.")}</p>
-    {showScheduleForm&&<form className="inline-form" onSubmit={submitSchedule}>
-     <label className="field">{translate("Nombre del horario")}<input required value={schedule.title} onChange={event=>setSchedule(current=>({...current,title:event.target.value}))} placeholder={translate("Nombre de la reunión")}/></label>
-     <div className="form-two"><label className="field">{translate("Día")}<select value={schedule.weekday} onChange={event=>setSchedule(current=>({...current,weekday:event.target.value}))}>{weekdays.map((day,index)=><option key={index} value={index}>{day}</option>)}</select></label><label className="field">{translate("Hora")}<input required type="time" value={schedule.time} onChange={event=>setSchedule(current=>({...current,time:event.target.value}))}/></label></div>
-     <div className="form-footer"><button type="button" className="button secondary" onClick={()=>setShowScheduleForm(false)}>{translate("Cancelar")}</button><button className="button primary"><Save size={15}/> {translate("Guardar horario")}</button></div>
-    </form>}
-    {schedules.length?schedules.map((item:MeetingSchedule)=><div className="meeting-schedule-row" key={item.id}><span className="quick-icon"><CalendarDays size={18}/></span><div className="event-info"><b>{item.title}</b><small>{weekdays[item.weekday]} {translate("·")}{" "}{item.time}</small></div><button className="icon-button danger" onClick={()=>removeSchedule(item.id)} aria-label={`${translate("Eliminar horario")} ${item.title}`}><Trash2 size={15}/></button></div>):<Empty icon={CalendarDays} title={translate("Sin horarios configurados")} text={translate("Agrega tus reuniones semanales para verlas en el calendario.")}/>}
-   </section>
-   <section className="panel meeting-preparations">
-    <div className="panel-head"><div><div className="eyebrow">{translate("ASIGNACIONES Y NOTAS")}</div><h3>{translate("Preparación personal")}</h3></div><span className="count-pill">{preparations.filter((item:MeetingPreparation)=>!item.done).length} {translate("pendientes")}</span></div>
-    {showPreparationForm&&<form className="inline-form" onSubmit={submitPreparation}>
-     <div className="form-two"><label className="field">{translate("Reunión")}<select value={translate(preparation.meetingType)} onChange={event=>setPreparation(current=>({...current,meetingType:toStoredLabel(event.target.value,meetingTypes)}))}>{meetingTypes.map(item=><option key={item} value={translate(item)}>{translate(item)}</option>)}</select></label><label className="field">{translate("Fecha")}<input required type="date" value={preparation.date} onChange={event=>setPreparation(current=>({...current,date:event.target.value}))}/></label></div>
-     <label className="field">{translate("Asignación o tema")}<input required value={preparation.assignment} onChange={event=>setPreparation(current=>({...current,assignment:event.target.value}))} placeholder={translate("Título de tu preparación")}/></label>
-     <label className="field">{translate("Notas personales")}<textarea rows={3} value={preparation.notes} onChange={event=>setPreparation(current=>({...current,notes:event.target.value}))} placeholder={translate("Tus propias ideas y puntos de preparación")}/></label>
-     <div className="form-footer"><button type="button" className="button secondary" onClick={()=>setShowPreparationForm(false)}>{translate("Cancelar")}</button><button className="button primary"><Save size={15}/> {translate("Guardar preparación")}</button></div>
-    </form>}
-    {orderedPreparations.length?orderedPreparations.map((item:MeetingPreparation)=><article className={`meeting-prep-row ${item.done?"completed":""}`} key={item.id}><button className="check-circle" aria-label={`${item.done?translate("Marcar pendiente"):translate("Marcar lista")}: ${item.assignment}`} aria-pressed={item.done} onClick={()=>togglePreparation(item.id)}>{item.done&&<Check size={15}/>}</button><div className="event-info"><b>{item.assignment}</b><small>{translate(item.meetingType)} {translate("·")}{" "}{dateLabel(item.date,{day:"numeric",month:"short",year:"numeric"})}</small>{item.notes&&<p>{item.notes}</p>}</div><button className="icon-button danger" aria-label={`${translate("Eliminar preparación")} ${item.assignment}`} onClick={()=>removePreparation(item.id)}><Trash2 size={15}/></button></article>):!showPreparationForm&&<Empty icon={BookOpenText} title={translate("Sin preparaciones")} text={translate("Guarda asignaciones y notas para tus próximas reuniones.")}/>}
-   </section>
-  </div>
- </>;
+
+function MeetingsPage({
+  schedules,
+  preparations,
+  saveSchedule,
+  removeSchedule,
+  savePreparation,
+  togglePreparation,
+  removePreparation
+}: any) {
+  type Section = "agenda" | "preparations" | "ministry" | "schedules" | "archive";
+
+  const [section, setSection] = useState<Section>("agenda");
+  const [showForm, setShowForm] = useState(false);
+  const [editingPreparation, setEditingPreparation] =
+  useState<MeetingPreparation | null>(null);
+  const [search, setSearch] = useState("");
+
+  const weekdays = Array.from({ length: 7 }, (_, day) =>
+    new Intl.DateTimeFormat(getLocale(), { weekday: "long" })
+      .format(new Date(2023, 0, 1 + day))
+  );
+
+  const meetingTypes = [
+    "Reunión de entre semana",
+    "Reunión del fin de semana",
+    "Otra reunión"
+  ];
+
+  const [schedule, setSchedule] = useState({
+    title: "",
+    weekday: "0",
+    time: ""
+  });
+
+  const [draft, setDraft] = useState({
+    kind: "meeting" as "meeting" | "group-outing" | "personal-ministry",
+    date: today(),
+    meetingType: meetingTypes[0],
+    assignment: "",
+    notes: "",
+    generalNotes: "",
+    paragraphCommentsText: "",
+    referencesText: "",
+    introduction: "",
+    bibleText: "",
+    durationMinutes: "60",
+    videoOrPublication: "",
+    questionsText: "",
+    groupInstructions: "",
+    conclusion: "",
+    possibleAnswersText: "",
+    personalGoal: "",
+    status: "pending" as "pending" | "prepared" | "completed"
+  });
+
+  const resetDraft = () => {
+    setDraft({
+      kind: "meeting",
+      date: today(),
+      meetingType: meetingTypes[0],
+      assignment: "",
+      notes: "",
+      generalNotes: "",
+      paragraphCommentsText: "",
+      referencesText: "",
+      introduction: "",
+      bibleText: "",
+      durationMinutes: "60",
+      videoOrPublication: "",
+      questionsText: "",
+      groupInstructions: "",
+      conclusion: "",
+      possibleAnswersText: "",
+      personalGoal: "",
+      status: "pending"
+    });
+  };
+
+  const changeDraft = (key: string, value: string) => {
+    setDraft(current => ({ ...current, [key]: value }));
+  };
+
+  const splitLines = (value: string) =>
+    value.split("\n").map(item => item.trim()).filter(Boolean);
+
+  const parseComments = (value: string): ParagraphComment[] =>
+    splitLines(value).map((line, index) => {
+      const parts = line.split("|");
+      return {
+        id: uid(),
+        paragraph: index + 1,
+        primary: parts[0]?.trim() || "",
+        deeper: parts.slice(1).join("|").trim()
+      };
+    });
+
+  const submitSchedule = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    saveSchedule({
+      id: uid(),
+      title: schedule.title.trim(),
+      weekday: Number(schedule.weekday),
+      time: schedule.time
+    });
+
+    setSchedule({ title: "", weekday: "0", time: "" });
+  };
+
+  const submitPreparation = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const isMeeting = draft.kind === "meeting";
+    const isGroup = draft.kind === "group-outing";
+
+    const preparation: MeetingPreparation = {
+      id: editingPreparation?.id || uid(),
+      date: draft.date,
+      meetingType: isMeeting
+        ? draft.meetingType
+        : isGroup
+          ? "Predicación grupal"
+          : "Preparación personal de predicación",
+      assignment: draft.assignment.trim(),
+      notes: draft.generalNotes.trim() || draft.notes.trim(),
+      done: draft.status === "completed",
+
+      kind: draft.kind,
+      status: draft.status,
+
+      paragraphComments: isMeeting
+        ? parseComments(draft.paragraphCommentsText)
+        : [],
+
+      generalNotes: draft.generalNotes.trim(),
+      references: splitLines(draft.referencesText.replace(/,/g, "\n")),
+
+      introduction: draft.introduction.trim(),
+      bibleText: draft.bibleText.trim(),
+      durationMinutes: isMeeting
+        ? undefined
+        : Math.max(1, Number(draft.durationMinutes) || 60),
+
+      videoOrPublication: isGroup
+        ? draft.videoOrPublication.trim()
+        : "",
+
+      questions: isGroup ? splitLines(draft.questionsText) : [],
+
+      groupInstructions: isGroup
+        ? draft.groupInstructions.trim()
+        : "",
+
+      conclusion: isGroup ? draft.conclusion.trim() : "",
+
+      possibleAnswers: !isMeeting && !isGroup
+        ? splitLines(draft.possibleAnswersText)
+        : [],
+
+      personalGoal: !isMeeting && !isGroup
+        ? draft.personalGoal.trim()
+        : ""
+    };
+
+savePreparation(preparation);
+resetDraft();
+setEditingPreparation(null);
+setShowForm(false);
+  };
+
+  const isCompleted = (item: MeetingPreparation) =>
+    item.done || item.status === "completed";
+
+  const isArchived = (item: MeetingPreparation) =>
+    isCompleted(item) || item.date < today();
+
+  const orderedPreparations = [...preparations].sort(
+    (a: MeetingPreparation, b: MeetingPreparation) =>
+      a.date.localeCompare(b.date)
+  );
+
+  const meetingPreparations = orderedPreparations.filter(
+    (item: MeetingPreparation) =>
+      (item.kind ?? "meeting") === "meeting"
+  );
+
+  const ministryPreparations = orderedPreparations.filter(
+    (item: MeetingPreparation) =>
+      item.kind === "group-outing" ||
+      item.kind === "personal-ministry"
+  );
+
+  const activePreparations = orderedPreparations.filter(
+    (item: MeetingPreparation) => !isArchived(item)
+  );
+
+  const archivedPreparations = orderedPreparations.filter(isArchived);
+
+  const endDate = new Date(today() + "T12:00:00");
+  endDate.setDate(endDate.getDate() + 30);
+
+  const generatedMeetings = meetingOccurrences(
+    schedules,
+    today(),
+    dateKey(endDate)
+  );
+
+  const agenda = [
+    ...generatedMeetings.map((event: EventItem) => ({
+      id: event.id,
+      date: event.date,
+      time: event.time,
+      title: event.title,
+      description: "Horario semanal",
+      generated: true,
+      kind: "schedule"
+    })),
+    ...activePreparations.map((item: MeetingPreparation) => ({
+      id: item.id,
+      date: item.date,
+      time: "",
+      title: item.assignment,
+      description: item.meetingType,
+      generated: false,
+      kind: "preparation"
+    }))
+  ].sort((a, b) =>
+    (a.date + a.time).localeCompare(b.date + b.time)
+  );
+
+  const filteredPreparations = (items: MeetingPreparation[]) =>
+    items.filter(item =>
+      normalizeText(
+        `${item.assignment} ${item.meetingType} ${item.notes}`
+      ).includes(normalizeText(search))
+    );
+
+  
+const openNewForm = (
+  kind: "meeting" | "group-outing" | "personal-ministry"
+) => {
+  setEditingPreparation(null);
+  resetDraft();
+  setDraft(current => ({ ...current, kind }));
+  setShowForm(true);
+};
+
+const openEditForm = (item: MeetingPreparation) => {
+  setEditingPreparation(item);
+
+  setDraft({
+    kind: item.kind ?? "meeting",
+    date: item.date,
+    meetingType: item.meetingType,
+    assignment: item.assignment,
+    notes: item.notes ?? "",
+    generalNotes: item.generalNotes ?? "",
+    paragraphCommentsText: (item.paragraphComments ?? [])
+      .map(comment => `${comment.primary ?? ""}${comment.deeper ? ` | ${comment.deeper}` : ""}`)
+      .join("\n"),
+    referencesText: (item.references ?? []).join("\n"),
+    introduction: item.introduction ?? "",
+    bibleText: item.bibleText ?? "",
+    durationMinutes: String(item.durationMinutes ?? 60),
+    videoOrPublication: item.videoOrPublication ?? "",
+    questionsText: (item.questions ?? []).join("\n"),
+    groupInstructions: item.groupInstructions ?? "",
+    conclusion: item.conclusion ?? "",
+    possibleAnswersText: (item.possibleAnswers ?? []).join("\n"),
+    personalGoal: item.personalGoal ?? "",
+    status: item.status ?? (item.done ? "completed" : "pending")
+  });
+
+  setShowForm(true);
+};
+
+  const changeStatus = (item: MeetingPreparation) => {
+    togglePreparation(item.id);
+  };
+
+  const sectionTabs: { id: Section; label: string }[] = [
+    { id: "agenda", label: "Agenda" },
+    { id: "preparations", label: "Preparaciones" },
+    { id: "ministry", label: "Predicación" },
+    { id: "schedules", label: "Horarios" },
+    { id: "archive", label: "Archivo" }
+  ];
+
+  const sectionTitle: Record<Section, string> = {
+    agenda: "Agenda de reuniones",
+    preparations: "Preparaciones de reuniones",
+    ministry: "Predicación",
+    schedules: "Horarios semanales",
+    archive: "Archivo histórico"
+  };
+
+  const preparationCard = (item: MeetingPreparation) => (
+    <article
+      className={`meeting-prep-row meetings-record ${
+        isCompleted(item) ? "completed" : ""
+      }`}
+      key={item.id}
+    >
+      <button
+        className="check-circle"
+        aria-label="Cambiar estado"
+        aria-pressed={isCompleted(item)}
+        onClick={() => changeStatus(item)}
+      >
+        {isCompleted(item) && <Check size={15} />}
+      </button>
+
+      <div className="event-info">
+        <b>{item.assignment}</b>
+        <small>
+          {item.meetingType} ·{" "}
+          {dateLabel(item.date, {
+            day: "numeric",
+            month: "short",
+            year: "numeric"
+          })}
+        </small>
+
+        <div className="meetings-record-meta">
+          <span>
+            {isCompleted(item)
+              ? "Completada"
+              : item.status === "prepared"
+                ? "Preparada"
+                : "Pendiente"}
+          </span>
+
+          {item.kind === "group-outing" && <span>Salida grupal</span>}
+          {item.kind === "personal-ministry" && (
+            <span>Preparación personal</span>
+          )}
+        </div>
+
+        {(item.generalNotes || item.notes) && (
+          <p>{item.generalNotes || item.notes}</p>
+        )}
+
+        {item.paragraphComments?.length ? (
+          <details className="meetings-details">
+            <summary>
+              {item.paragraphComments.length} comentarios por párrafo
+            </summary>
+
+            {item.paragraphComments.map(comment => (
+              <div className="meetings-comment" key={comment.id}>
+                <b>Párrafo {comment.paragraph}</b>
+                {comment.primary && <p>{comment.primary}</p>}
+                {comment.deeper && <p>{comment.deeper}</p>}
+              </div>
+            ))}
+          </details>
+        ) : null}
+
+        {item.references?.length ? (
+          <small>Referencias: {item.references.join(", ")}</small>
+        ) : null}
+      </div>
+
+      <button
+        type="button"
+        className="button secondary small"
+        onClick={() => openEditForm(item)}
+      >
+        Editar
+      </button>
+
+      <button
+        className="icon-button danger"
+        aria-label={`Eliminar ${item.assignment}`}
+        onClick={() => removePreparation(item.id)}
+      >
+        <Trash2 size={15} />
+      </button>
+    </article>
+  );
+
+  return (
+    <div className="meetings-center">
+      <PageHeading
+        eyebrow={translate("REUNIONES Y PREPARACIÓN")}
+        title={translate("Centro de reuniones")}
+        desc={translate("Organiza tus reuniones, preparaciones y actividades de predicación.")}
+        action={
+          <button
+            className="button primary"
+            onClick={() => openNewForm("meeting")}
+          >
+            <Plus size={17} /> Nueva preparación
+          </button>
+        }
+      />
+
+      <div className="meetings-overview">
+        <div className="meetings-overview-card">
+          <span>Próximas actividades</span>
+          <b>{agenda.length}</b>
+        </div>
+        <div className="meetings-overview-card">
+          <span>Preparaciones pendientes</span>
+          <b>{activePreparations.filter(item => !isCompleted(item)).length}</b>
+        </div>
+        <div className="meetings-overview-card">
+          <span>Actividades de predicación</span>
+          <b>{ministryPreparations.length}</b>
+        </div>
+        <div className="meetings-overview-card">
+          <span>Horarios configurados</span>
+          <b>{schedules.length}</b>
+        </div>
+      </div>
+
+      <nav className="meetings-tabs" aria-label="Secciones de reuniones">
+        {sectionTabs.map(tab => (
+          <button
+            key={tab.id}
+            className={section === tab.id ? "active" : ""}
+            onClick={() => {
+              setSection(tab.id);
+              setShowForm(false);
+              setSearch("");
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="meetings-section">
+        <div className="meetings-section-heading">
+          <div>
+            <div className="eyebrow">GESTIÓN PERSONAL</div>
+            <h3>{sectionTitle[section]}</h3>
+          </div>
+
+          {section === "preparations" && (
+            <button
+              className="button primary small"
+              onClick={() => openNewForm("meeting")}
+            >
+              <Plus size={15} /> Nueva
+            </button>
+          )}
+
+          {section === "ministry" && (
+            <div className="meetings-actions">
+              <button
+                className="button secondary small"
+                onClick={() => openNewForm("personal-ministry")}
+              >
+                Preparación personal
+              </button>
+              <button
+                className="button primary small"
+                onClick={() => openNewForm("group-outing")}
+              >
+                <Plus size={14} /> Salida grupal
+              </button>
+            </div>
+          )}
+        </div>
+
+        {showForm && (
+          <form className="inline-form meetings-form" onSubmit={submitPreparation}>
+            <div className="meetings-form-heading">
+              <div>
+                <div className="eyebrow">
+                  {editingPreparation ? "EDITAR REGISTRO" : "NUEVO REGISTRO"}
+                </div>
+                <h3>
+                  {draft.kind === "meeting"
+                    ? "Preparación de reunión"
+                    : draft.kind === "group-outing"
+                      ? "Salida grupal"
+                      : "Preparación personal de predicación"}
+                </h3>
+              </div>
+            </div>
+
+            <div className="form-two">
+              <label className="field">
+                Tipo de actividad
+                <select
+                  value={draft.kind}
+                  onChange={event =>
+                    changeDraft("kind", event.target.value)
+                  }
+                >
+                  <option value="meeting">Reunión</option>
+                  <option value="group-outing">Salida grupal</option>
+                  <option value="personal-ministry">
+                    Preparación personal de predicación
+                  </option>
+                </select>
+              </label>
+
+              <label className="field">
+                Fecha
+                <input
+                  required
+                  type="date"
+                  value={draft.date}
+                  onChange={event => changeDraft("date", event.target.value)}
+                />
+              </label>
+            </div>
+
+            {draft.kind === "meeting" && (
+              <label className="field">
+                Tipo de reunión
+                <select
+                  value={draft.meetingType}
+                  onChange={event =>
+                    changeDraft("meetingType", event.target.value)
+                  }
+                >
+                  {meetingTypes.map(type => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className="field">
+              {draft.kind === "meeting" ? "Asignación o tema" : "Tema o actividad"}
+              <input
+                required
+                value={draft.assignment}
+                onChange={event =>
+                  changeDraft("assignment", event.target.value)
+                }
+                placeholder="Escribe el título..."
+              />
+            </label>
+
+            {draft.kind === "meeting" && (
+              <>
+                <div className="meetings-field-heading">
+                  <b>Comentarios por párrafo</b>
+                  <small>
+                    Una línea por párrafo. Separa el comentario principal
+                    y el profundo con el símbolo |
+                  </small>
+                </div>
+
+                <label className="field">
+                  Comentarios
+                  <textarea
+                    rows={5}
+                    value={draft.paragraphCommentsText}
+                    onChange={event =>
+                      changeDraft("paragraphCommentsText", event.target.value)
+                    }
+                    placeholder={"Comentario principal del párrafo 1 | Comentario adicional más profundo\nComentario principal del párrafo 2 | Comentario adicional"}
+                  />
+                </label>
+
+                <label className="field">
+                  Referencias bíblicas y publicaciones
+                  <textarea
+                    rows={2}
+                    value={draft.referencesText}
+                    onChange={event =>
+                      changeDraft("referencesText", event.target.value)
+                    }
+                    placeholder="Ej.: Juan 13:34, Salmo 23:1"
+                  />
+                </label>
+              </>
+            )}
+
+            {draft.kind !== "meeting" && (
+              <>
+                <div className="form-two">
+                  <label className="field">
+                    Texto bíblico
+                    <input
+                      value={draft.bibleText}
+                      onChange={event =>
+                        changeDraft("bibleText", event.target.value)
+                      }
+                      placeholder="Ej.: Mateo 5:16"
+                    />
+                  </label>
+
+                  <label className="field">
+                    Duración prevista (minutos)
+                    <input
+                      type="number"
+                      min="1"
+                      max="600"
+                      value={draft.durationMinutes}
+                      onChange={event =>
+                        changeDraft("durationMinutes", event.target.value)
+                      }
+                    />
+                  </label>
+                </div>
+
+                <label className="field">
+                  Introducción
+                  <textarea
+                    rows={2}
+                    value={draft.introduction}
+                    onChange={event =>
+                      changeDraft("introduction", event.target.value)
+                    }
+                    placeholder="Cómo iniciar la conversación..."
+                  />
+                </label>
+              </>
+            )}
+
+            {draft.kind === "group-outing" && (
+              <>
+                <label className="field">
+                  Vídeo o publicación
+                  <input
+                    value={draft.videoOrPublication}
+                    onChange={event =>
+                      changeDraft("videoOrPublication", event.target.value)
+                    }
+                    placeholder="Material que se utilizará"
+                  />
+                </label>
+
+                <label className="field">
+                  Preguntas para conversar
+                  <textarea
+                    rows={3}
+                    value={draft.questionsText}
+                    onChange={event =>
+                      changeDraft("questionsText", event.target.value)
+                    }
+                    placeholder="Una pregunta por línea..."
+                  />
+                </label>
+
+                <label className="field">
+                  Instrucciones para el grupo
+                  <textarea
+                    rows={2}
+                    value={draft.groupInstructions}
+                    onChange={event =>
+                      changeDraft("groupInstructions", event.target.value)
+                    }
+                  />
+                </label>
+
+                <label className="field">
+                  Conclusión
+                  <textarea
+                    rows={2}
+                    value={draft.conclusion}
+                    onChange={event =>
+                      changeDraft("conclusion", event.target.value)
+                    }
+                  />
+                </label>
+              </>
+            )}
+
+            {draft.kind === "personal-ministry" && (
+              <>
+                <label className="field">
+                  Posibles respuestas
+                  <textarea
+                    rows={3}
+                    value={draft.possibleAnswersText}
+                    onChange={event =>
+                      changeDraft("possibleAnswersText", event.target.value)
+                    }
+                    placeholder="Una respuesta por línea..."
+                  />
+                </label>
+
+                <label className="field">
+                  Objetivo personal
+                  <textarea
+                    rows={2}
+                    value={draft.personalGoal}
+                    onChange={event =>
+                      changeDraft("personalGoal", event.target.value)
+                    }
+                    placeholder="¿Qué quieres mejorar o conseguir?"
+                  />
+                </label>
+              </>
+            )}
+
+            <label className="field">
+              Notas generales
+              <textarea
+                rows={3}
+                value={draft.generalNotes}
+                onChange={event =>
+                  changeDraft("generalNotes", event.target.value)
+                }
+                placeholder="Tus notas personales..."
+              />
+            </label>
+
+            <label className="field">
+              Estado
+              <select
+                value={draft.status}
+                onChange={event => changeDraft("status", event.target.value)}
+              >
+                <option value="pending">Pendiente</option>
+                <option value="prepared">Preparada</option>
+                <option value="completed">Completada</option>
+              </select>
+            </label>
+
+            <div className="form-footer">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setShowForm(false)}
+              >
+                Cancelar
+              </button>
+              <button type="submit" className="button primary">
+  <Save size={15} />
+  {editingPreparation ? "Guardar cambios" : "Guardar registro"}
+</button>
+            </div>
+          </form>
+        )}
+
+        {section === "agenda" && (
+          <div className="meetings-agenda">
+            {agenda.length ? agenda.map(item => (
+              <article className="meetings-agenda-item" key={item.id}>
+                <div className="meetings-agenda-date">
+                  <b>{dateLabel(item.date, { day: "numeric" })}</b>
+                  <small>{dateLabel(item.date, { month: "short" })}</small>
+                </div>
+                <div className="meetings-agenda-copy">
+                  <b>{item.title}</b>
+                  <small>
+                    {item.time ? `${item.time} · ` : ""}
+                    {item.description}
+                  </small>
+                </div>
+                <span className="meetings-agenda-tag">
+                  {item.generated ? "Horario" : "Preparación"}
+                </span>
+              </article>
+            )) : (
+              <Empty
+                icon={CalendarDays}
+                title="Tu agenda está vacía"
+                text="Configura horarios semanales o crea una preparación."
+              />
+            )}
+          </div>
+        )}
+
+        {section === "preparations" && (
+          <>
+            <input
+              className="meetings-search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Buscar preparaciones..."
+            />
+            {filteredPreparations(meetingPreparations.filter(
+              item => !isArchived(item)
+            )).length
+              ? filteredPreparations(meetingPreparations.filter(
+                  item => !isArchived(item)
+                )).map(preparationCard)
+              : <Empty
+                  icon={BookOpenText}
+                  title="Sin preparaciones"
+                  text="Crea una preparación para organizar tus comentarios y notas."
+                />}
+          </>
+        )}
+
+        {section === "ministry" && (
+          <>
+            <input
+              className="meetings-search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Buscar actividades de predicación..."
+            />
+            {filteredPreparations(ministryPreparations.filter(
+              item => !isArchived(item)
+            )).length
+              ? filteredPreparations(ministryPreparations.filter(
+                  item => !isArchived(item)
+                )).map(preparationCard)
+              : <Empty
+                  icon={BookOpenText}
+                  title="Sin actividades de predicación"
+                  text="Registra una salida grupal o una preparación personal."
+                />}
+          </>
+        )}
+
+        {section === "schedules" && (
+          <div className="meetings-schedules-list">
+            <p className="settings-copy">
+              Configura los días y las horas de las reuniones de tu congregación.
+              Se reflejarán también en el calendario.
+            </p>
+
+            <form className="inline-form" onSubmit={submitSchedule}>
+              <label className="field">
+                Nombre del horario
+                <input
+                  required
+                  value={schedule.title}
+                  onChange={event =>
+                    setSchedule(current => ({
+                      ...current,
+                      title: event.target.value
+                    }))
+                  }
+                  placeholder="Ej.: Reunión de entre semana"
+                />
+              </label>
+
+              <div className="form-two">
+                <label className="field">
+                  Día
+                  <select
+                    value={schedule.weekday}
+                    onChange={event =>
+                      setSchedule(current => ({
+                        ...current,
+                        weekday: event.target.value
+                      }))
+                    }
+                  >
+                    {weekdays.map((day, index) => (
+                      <option key={index} value={index}>{day}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="field">
+                  Hora
+                  <input
+                    required
+                    type="time"
+                    value={schedule.time}
+                    onChange={event =>
+                      setSchedule(current => ({
+                        ...current,
+                        time: event.target.value
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+
+              <button className="button primary" type="submit">
+                <Plus size={15} /> Guardar horario
+              </button>
+            </form>
+
+            {schedules.length ? schedules.map((item: MeetingSchedule) => (
+              <div className="meeting-schedule-row" key={item.id}>
+                <span className="quick-icon">
+                  <CalendarDays size={18} />
+                </span>
+                <div className="event-info">
+                  <b>{item.title}</b>
+                  <small>
+                    {weekdays[item.weekday]} · {item.time}
+                  </small>
+                </div>
+                <button
+                  className="icon-button danger"
+                  onClick={() => removeSchedule(item.id)}
+                  aria-label={`Eliminar horario ${item.title}`}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            )) : (
+              <Empty
+                icon={CalendarDays}
+                title="Sin horarios configurados"
+                text="Añade los horarios semanales de tu congregación."
+              />
+            )}
+          </div>
+        )}
+
+        {section === "archive" && (
+          <>
+            <input
+              className="meetings-search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Buscar en el archivo..."
+            />
+            {filteredPreparations(archivedPreparations).length
+              ? filteredPreparations(archivedPreparations).map(preparationCard)
+              : <Empty
+                  icon={BookMarked}
+                  title="Archivo vacío"
+                  text="Las preparaciones completadas y las actividades anteriores aparecerán aquí."
+                />}
+          </>
+        )}
+      </section>
+    </div>
+  );
 }
+
 
 function StudyPage({plans,savePlan,removePlan,addItem,toggleItem,removeItem}:any){
  const [selectedId,setSelectedId]=useState<string|null>(null);
