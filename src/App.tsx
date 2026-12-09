@@ -56,6 +56,14 @@ type ParagraphComment = {
   references?: string[];
 };
 
+type WeekdayMeetingSection = {
+  id: string;
+  title: string;
+  content: string;
+  notes: string;
+  references: string[];
+};
+
 type MeetingPreparation = {
   // Campos originales: se conservan para compatibilidad
   id: string;
@@ -71,6 +79,7 @@ type MeetingPreparation = {
 
   // Preparación de reuniones
   paragraphComments?: ParagraphComment[];
+  weekdaySections?: WeekdayMeetingSection[];
   generalNotes?: string;
   references?: string[];
 
@@ -1880,7 +1889,38 @@ function MeetingsPage({
     notes: "",
     generalNotes: "",
     paragraphCommentsText: "",
+    paragraphComments: [] as ParagraphComment[],
     referencesText: "",
+    weekdaySections: [
+  {
+    id: "treasures",
+    title: "Tesoros de la Biblia",
+    content: "",
+    notes: "",
+    references: [] as string[]
+  },
+  {
+    id: "ministry",
+    title: "Seamos mejores maestros",
+    content: "",
+    notes: "",
+   references: [] as string[]
+  },
+  {
+    id: "christian-life",
+    title: "Nuestra vida cristiana",
+    content: "",
+    notes: "",
+    references: [] as string[]
+  },
+  {
+    id: "congregation-study",
+    title: "Estudio bíblico de congregación",
+    content: "",
+    notes: "",
+   references: [] as string[]
+  }
+],
     introduction: "",
     bibleText: "",
     durationMinutes: "60",
@@ -1902,7 +1942,14 @@ function MeetingsPage({
       notes: "",
       generalNotes: "",
       paragraphCommentsText: "",
+      paragraphComments: [] as ParagraphComment[],
       referencesText: "",
+      weekdaySections: [
+  { id: "treasures", title: "Tesoros de la Biblia", content: "", notes: "", references: [] },
+  { id: "ministry", title: "Seamos mejores maestros", content: "", notes: "", references: [] },
+  { id: "christian-life", title: "Nuestra vida cristiana", content: "", notes: "", references: [] },
+  { id: "congregation-study", title: "Estudio bíblico de congregación", content: "", notes: "", references: [] }
+],
       introduction: "",
       bibleText: "",
       durationMinutes: "60",
@@ -1923,16 +1970,19 @@ function MeetingsPage({
   const splitLines = (value: string) =>
     value.split("\n").map(item => item.trim()).filter(Boolean);
 
-  const parseComments = (value: string): ParagraphComment[] =>
-    splitLines(value).map((line, index) => {
-      const parts = line.split("|");
-      return {
-        id: uid(),
-        paragraph: index + 1,
-        primary: parts[0]?.trim() || "",
-        deeper: parts.slice(1).join("|").trim()
-      };
-    });
+ const parseComments = (value: string): ParagraphComment[] => {
+  return splitLines(value).map((line, index) => {
+    const parts = line.split("|");
+
+    return {
+      id: uid(),
+      paragraph: index + 1,
+      primary: parts[0]?.trim() || "",
+      deeper: parts.slice(1).join("|").trim(),
+      references: []
+    };
+  });
+};
 
   const submitSchedule = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1946,6 +1996,48 @@ function MeetingsPage({
 
     setSchedule({ title: "", weekday: "0", time: "" });
   };
+const [quickEditingParagraph, setQuickEditingParagraph] = useState<{
+  preparationId: string;
+  commentId: string;
+  primary: string;
+  deeper: string;
+  referencesText: string;
+} | null>(null);
+
+const [quickSaveStatus, setQuickSaveStatus] = useState<
+  "idle" | "saving" | "saved" | "error"
+>("idle");
+
+const saveQuickParagraph = (item: MeetingPreparation) => {
+  if (!quickEditingParagraph) return;
+
+  setQuickSaveStatus("saving");
+
+  try {
+    const updatedComments = (item.paragraphComments ?? []).map(comment =>
+      comment.id === quickEditingParagraph.commentId
+        ? {
+            ...comment,
+            primary: quickEditingParagraph.primary.trim(),
+            deeper: quickEditingParagraph.deeper.trim(),
+            references: splitLines(
+              quickEditingParagraph.referencesText.replace(/,/g, "\n")
+            )
+          }
+        : comment
+    );
+
+    savePreparation({
+      ...item,
+      paragraphComments: updatedComments
+    });
+
+    setQuickEditingParagraph(null);
+    setQuickSaveStatus("saved");
+  } catch {
+    setQuickSaveStatus("error");
+  }
+};
 
   const submitPreparation = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1968,9 +2060,15 @@ function MeetingsPage({
       kind: draft.kind,
       status: draft.status,
 
-      paragraphComments: isMeeting
-        ? parseComments(draft.paragraphCommentsText)
-        : [],
+     paragraphComments: isMeeting
+  ? draft.paragraphComments
+  : [],
+weekdaySections: isMeeting
+  ? draft.weekdaySections.map(section => ({
+      ...section,
+      references: [...section.references]
+    }))
+  : [],
 
       generalNotes: draft.generalNotes.trim(),
       references: splitLines(draft.referencesText.replace(/,/g, "\n")),
@@ -2098,6 +2196,7 @@ const openEditForm = (item: MeetingPreparation) => {
     paragraphCommentsText: (item.paragraphComments ?? [])
       .map(comment => `${comment.primary ?? ""}${comment.deeper ? ` | ${comment.deeper}` : ""}`)
       .join("\n"),
+      paragraphComments: item.paragraphComments ?? [],
     referencesText: (item.references ?? []).join("\n"),
     introduction: item.introduction ?? "",
     bibleText: item.bibleText ?? "",
@@ -2108,7 +2207,37 @@ const openEditForm = (item: MeetingPreparation) => {
     conclusion: item.conclusion ?? "",
     possibleAnswersText: (item.possibleAnswers ?? []).join("\n"),
     personalGoal: item.personalGoal ?? "",
-    status: item.status ?? (item.done ? "completed" : "pending")
+    status: item.status ?? (item.done ? "completed" : "pending"),
+     weekdaySections: item.weekdaySections ?? [
+      {
+        id: "treasures",
+        title: "Tesoros de la Biblia",
+        content: "",
+        notes: "",
+        references: [] as string[]
+      },
+      {
+        id: "ministry",
+        title: "Seamos mejores maestros",
+        content: "",
+        notes: "",
+        references: [] as string[]
+      },
+      {
+        id: "christian-life",
+        title: "Nuestra vida cristiana",
+        content: "",
+        notes: "",
+        references: [] as string[]
+      },
+      {
+        id: "congregation-study",
+        title: "Estudio bíblico de congregación",
+        content: "",
+        notes: "",
+        references: [] as string[]
+      }
+    ]
   });
 
   setShowForm(true);
@@ -2134,90 +2263,246 @@ const openEditForm = (item: MeetingPreparation) => {
     archive: "Archivo histórico"
   };
 
-  const preparationCard = (item: MeetingPreparation) => (
-    <article
-      className={`meeting-prep-row meetings-record ${
-        isCompleted(item) ? "completed" : ""
-      }`}
-      key={item.id}
+  
+const preparationCard = (item: MeetingPreparation) => (
+  <article
+    className={`meeting-prep-row meetings-record ${
+      isCompleted(item) ? "completed" : ""
+    }`}
+    key={item.id}
+  >
+    <button
+      type="button"
+      className="check-circle"
+      aria-label="Cambiar estado"
+      aria-pressed={isCompleted(item)}
+      onClick={() => changeStatus(item)}
     >
-      <button
-        className="check-circle"
-        aria-label="Cambiar estado"
-        aria-pressed={isCompleted(item)}
-        onClick={() => changeStatus(item)}
-      >
-        {isCompleted(item) && <Check size={15} />}
-      </button>
+      {isCompleted(item) && <Check size={15} />}
+    </button>
 
-      <div className="event-info">
-        <b>{item.assignment}</b>
-        <small>
-          {item.meetingType} ·{" "}
-          {dateLabel(item.date, {
-            day: "numeric",
-            month: "short",
-            year: "numeric"
-          })}
-        </small>
+    <div className="event-info">
+      <b>{item.assignment || "Preparación sin título"}</b>
 
-        <div className="meetings-record-meta">
-          <span>
-            {isCompleted(item)
-              ? "Completada"
-              : item.status === "prepared"
-                ? "Preparada"
-                : "Pendiente"}
-          </span>
+      <small>
+        {item.meetingType} ·{" "}
+        {dateLabel(item.date, {
+          day: "numeric",
+          month: "short",
+          year: "numeric"
+        })}
+      </small>
 
-          {item.kind === "group-outing" && <span>Salida grupal</span>}
-          {item.kind === "personal-ministry" && (
-            <span>Preparación personal</span>
-          )}
-        </div>
+      <div className="meetings-record-meta">
+        <span>
+          {isCompleted(item)
+            ? "Completada"
+            : item.status === "prepared"
+              ? "Preparada"
+              : "Pendiente"}
+        </span>
 
-        {(item.generalNotes || item.notes) && (
-          <p>{item.generalNotes || item.notes}</p>
+        {item.kind === "group-outing" && (
+          <span>Salida grupal</span>
         )}
 
-        {item.paragraphComments?.length ? (
-          <details className="meetings-details">
-            <summary>
-              {item.paragraphComments.length} comentarios por párrafo
-            </summary>
-
-            {item.paragraphComments.map(comment => (
-              <div className="meetings-comment" key={comment.id}>
-                <b>Párrafo {comment.paragraph}</b>
-                {comment.primary && <p>{comment.primary}</p>}
-                {comment.deeper && <p>{comment.deeper}</p>}
-              </div>
-            ))}
-          </details>
-        ) : null}
-
-        {item.references?.length ? (
-          <small>Referencias: {item.references.join(", ")}</small>
-        ) : null}
+        {item.kind === "personal-ministry" && (
+          <span>Preparación personal</span>
+        )}
       </div>
 
-      <button
-        type="button"
-        className="button secondary small"
-        onClick={() => openEditForm(item)}
-      >
-        Editar
-      </button>
+      <details className="meetings-record-view">
+        <summary>
+          <BookOpenText size={15} />
+          Ver preparación
+          <ChevronDown size={15} />
+        </summary>
 
-      <button
-        className="icon-button danger"
-        aria-label={`Eliminar ${item.assignment}`}
-        onClick={() => removePreparation(item.id)}
-      >
-        <Trash2 size={15} />
-      </button>
-    </article>
-  );
+        <div className="meetings-record-content">
+          {(item.generalNotes || item.notes) && (
+            <div className="meetings-details">
+              <b>Notas personales</b>
+              <p>{item.generalNotes || item.notes}</p>
+            </div>
+          )}
+          
+{item.paragraphComments?.length ? (
+  <div className="meetings-details meetings-paragraph-view">
+    <b>Comentarios por párrafo</b>
+
+    {item.paragraphComments.map((comment, index) => {
+      const isEditing =
+        quickEditingParagraph?.preparationId === item.id &&
+        quickEditingParagraph?.commentId === comment.id;
+
+      return (
+        <article
+          className="meetings-comment meetings-view-paragraph"
+          key={comment.id}
+        >
+          <div className="meetings-view-paragraph-header">
+            <b>Párrafo {comment.paragraph || index + 1}</b>
+
+            {!isEditing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickSaveStatus("idle");
+                  setQuickEditingParagraph({
+                    preparationId: item.id,
+                    commentId: comment.id,
+                    primary: comment.primary ?? "",
+                    deeper: comment.deeper ?? "",
+                    referencesText: (comment.references ?? []).join("\n")
+                  });
+                }}
+              >
+                Editar
+              </button>
+            )}
+          </div>
+
+          {isEditing ? (
+            <div className="meetings-quick-editor">
+              <label className="field">
+                Comentario principal
+                <textarea
+                  rows={3}
+                  value={quickEditingParagraph.primary}
+                  onChange={event =>
+                    setQuickEditingParagraph(current =>
+                      current
+                        ? { ...current, primary: event.target.value }
+                        : current
+                    )
+                  }
+                />
+              </label>
+
+              <label className="field">
+                Reflexión profunda
+                <textarea
+                  rows={3}
+                  value={quickEditingParagraph.deeper}
+                  onChange={event =>
+                    setQuickEditingParagraph(current =>
+                      current
+                        ? { ...current, deeper: event.target.value }
+                        : current
+                    )
+                  }
+                />
+              </label>
+
+              <label className="field">
+                Referencias
+                <textarea
+                  rows={2}
+                  value={quickEditingParagraph.referencesText}
+                  onChange={event =>
+                    setQuickEditingParagraph(current =>
+                      current
+                        ? {
+                            ...current,
+                            referencesText: event.target.value
+                          }
+                        : current
+                    )
+                  }
+                />
+              </label>
+
+              <div className="meetings-quick-actions">
+                <button
+                  type="button"
+                  onClick={() => saveQuickParagraph(item)}
+                >
+                  Guardar cambios
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickEditingParagraph(null);
+                    setQuickSaveStatus("idle");
+                  }}
+                >
+                  Cancelar
+                </button>
+              </div>
+
+              {quickSaveStatus === "saving" && <small>Guardando…</small>}
+              {quickSaveStatus === "saved" && <small>Guardado</small>}
+              {quickSaveStatus === "error" && (
+                <small>Error al guardar</small>
+              )}
+            </div>
+          ) : (
+            <>
+              {comment.primary && (
+                <div className="meetings-detail-group">
+                  <span>Comentario principal</span>
+                  <p>{comment.primary}</p>
+                </div>
+              )}
+
+              {comment.deeper && (
+                <div className="meetings-detail-group">
+                  <span>Reflexión profunda</span>
+                  <p>{comment.deeper}</p>
+                </div>
+              )}
+
+              {comment.references?.length ? (
+                <div className="meetings-detail-group">
+                  <span>Referencias</span>
+                  <p>{comment.references.join(", ")}</p>
+                </div>
+              ) : null}
+            </>
+          )}
+        </article>
+      );
+    })}
+  </div>
+) : null}
+          {item.references?.length ? (
+            <div className="meetings-details">
+              <b>Referencias bíblicas</b>
+              <p>{item.references.join(", ")}</p>
+            </div>
+          ) : null}
+
+          {!item.generalNotes &&
+            !item.notes &&
+            !item.paragraphComments?.length &&
+            !item.references?.length && (
+              <p>No hay notas adicionales en esta preparación.</p>
+            )}
+        </div>
+      </details>
+    </div>
+
+    <button
+      type="button"
+      className="button secondary small"
+      onClick={() => openEditForm(item)}
+    >
+      <Pencil size={14} />
+      Editar
+    </button>
+
+    <button
+      type="button"
+      className="icon-button danger"
+      aria-label={`Eliminar ${item.assignment}`}
+      onClick={() => removePreparation(item.id)}
+    >
+      <Trash2 size={15} />
+    </button>
+  </article>
+);
+
 
   return (
     <div className="meetings-center">
@@ -2377,41 +2662,226 @@ const openEditForm = (item: MeetingPreparation) => {
               />
             </label>
 
-            {draft.kind === "meeting" && (
-              <>
-                <div className="meetings-field-heading">
-                  <b>Comentarios por párrafo</b>
-                  <small>
-                    Una línea por párrafo. Separa el comentario principal
-                    y el profundo con el símbolo |
-                  </small>
-                </div>
+          
+{draft.kind === "meeting" && (
+  <>
+    {draft.meetingType === meetingTypes[0] ? (
+      <>
+        <div className="meetings-field-heading">
+          <b>Preparación de entre semana</b>
+          <small>Prepara cada sección de la reunión por separado.</small>
+        </div>
 
-                <label className="field">
-                  Comentarios
-                  <textarea
-                    rows={5}
-                    value={draft.paragraphCommentsText}
-                    onChange={event =>
-                      changeDraft("paragraphCommentsText", event.target.value)
-                    }
-                    placeholder={"Comentario principal del párrafo 1 | Comentario adicional más profundo\nComentario principal del párrafo 2 | Comentario adicional"}
-                  />
-                </label>
+        {draft.weekdaySections.map(section => (
+          <div className="meetings-weekday-section" key={section.id}>
+            <div className="meetings-field-heading">
+              <b>{section.title}</b>
+            </div>
 
-                <label className="field">
-                  Referencias bíblicas y publicaciones
-                  <textarea
-                    rows={2}
-                    value={draft.referencesText}
-                    onChange={event =>
-                      changeDraft("referencesText", event.target.value)
+            <label className="field">
+              Contenido y respuestas
+              <textarea
+                rows={3}
+                value={section.content}
+                onChange={event =>
+                  setDraft(current => ({
+                    ...current,
+                    weekdaySections: current.weekdaySections.map(item =>
+                      item.id === section.id
+                        ? { ...item, content: event.target.value }
+                        : item
+                    )
+                  }))
+                }
+                placeholder="Escribe tus respuestas y puntos principales..."
+              />
+            </label>
+
+            <label className="field">
+              Notas personales
+              <textarea
+                rows={2}
+                value={section.notes}
+                onChange={event =>
+                  setDraft(current => ({
+                    ...current,
+                    weekdaySections: current.weekdaySections.map(item =>
+                      item.id === section.id
+                        ? { ...item, notes: event.target.value }
+                        : item
+                    )
+                  }))
+                }
+                placeholder="Añade tus notas personales..."
+              />
+            </label>
+
+            <label className="field">
+              Referencias bíblicas y publicaciones
+              <textarea
+                rows={2}
+                value={section.references.join("\n")}
+                onChange={event =>
+                  setDraft(current => ({
+                    ...current,
+                    weekdaySections: current.weekdaySections.map(item =>
+                      item.id === section.id
+                        ? {
+                            ...item,
+                            references: splitLines(event.target.value)
+                          }
+                        : item
+                    )
+                  }))
+                }
+                placeholder="Ej.: Juan 13:34, Salmo 23:1"
+              />
+            </label>
+          </div>
+        ))}
+      </>
+    ) : (
+      <>
+        <>
+  <div className="meetings-field-heading">
+    <b>Comentarios por párrafo</b>
+    <small>
+      Cada párrafo tiene su propio comentario principal,
+      reflexión profunda y referencias.
+    </small>
+  </div>
+
+  {draft.paragraphComments.length === 0 && (
+    <p className="meetings-empty">
+      Todavía no has añadido ningún párrafo.
+    </p>
+  )}
+
+  {draft.paragraphComments.map((comment, index) => (
+    <div className="meetings-weekday-section meetings-paragraph-card" key={comment.id}>
+      <div className="meetings-field-heading">
+        <b>Párrafo {index + 1}</b>
+
+        <button
+          type="button"
+          className="meetings-paragraph-delete"
+          onClick={() =>
+            setDraft(current => ({
+              ...current,
+              paragraphComments: current.paragraphComments
+                .filter(item => item.id !== comment.id)
+                .map((item, position) => ({
+                  ...item,
+                  paragraph: position + 1
+                }))
+            }))
+          }
+        >
+          Eliminar
+        </button>
+      </div>
+
+      <label className="field">
+        Comentario principal
+        <textarea
+          rows={3}
+          value={comment.primary}
+          onChange={event =>
+            setDraft(current => ({
+              ...current,
+              paragraphComments: current.paragraphComments.map(item =>
+                item.id === comment.id
+                  ? { ...item, primary: event.target.value }
+                  : item
+              )
+            }))
+          }
+          placeholder="Escribe tu respuesta al párrafo..."
+        />
+      </label>
+
+      <label className="field">
+        Reflexión profunda
+        <textarea
+          rows={3}
+          value={comment.deeper}
+          onChange={event =>
+            setDraft(current => ({
+              ...current,
+              paragraphComments: current.paragraphComments.map(item =>
+                item.id === comment.id
+                  ? { ...item, deeper: event.target.value }
+                  : item
+              )
+            }))
+          }
+          placeholder="Añade una reflexión o aplicación más profunda..."
+        />
+      </label>
+
+      <label className="field">
+        Referencias del párrafo
+        <textarea
+          rows={2}
+          value={(comment.references ?? []).join("\n")}
+          onChange={event =>
+            setDraft(current => ({
+              ...current,
+              paragraphComments: current.paragraphComments.map(item =>
+                item.id === comment.id
+                  ? {
+                      ...item,
+                      references: splitLines(event.target.value)
                     }
-                    placeholder="Ej.: Juan 13:34, Salmo 23:1"
-                  />
-                </label>
-              </>
-            )}
+                  : item
+              )
+            }))
+          }
+          placeholder="Ej.: Juan 13:34, Salmo 23:1"
+        />
+      </label>
+    </div>
+  ))}
+
+  <button
+    type="button"
+  className="meetings-add-paragraph"   
+    onClick={() =>
+      setDraft(current => ({
+        ...current,
+        paragraphComments: [
+          ...current.paragraphComments,
+          {
+            id: uid(),
+            paragraph: current.paragraphComments.length + 1,
+            primary: "",
+            deeper: "",
+            references: []
+          }
+        ]
+      }))
+    }
+  >
+    + Añadir párrafo
+  </button>
+
+  <label className="field">
+    Referencias generales de la reunión
+    <textarea
+      rows={2}
+      value={draft.referencesText}
+      onChange={event =>
+        changeDraft("referencesText", event.target.value)
+      }
+      placeholder="Referencias adicionales..."
+    />
+  </label>
+</>
+      </>
+    )}
+  </>
+)}
+
 
             {draft.kind !== "meeting" && (
               <>
@@ -2600,7 +3070,7 @@ const openEditForm = (item: MeetingPreparation) => {
             )}
           </div>
         )}
-
+        
         {section === "preparations" && (
           <>
             <input
@@ -2609,17 +3079,22 @@ const openEditForm = (item: MeetingPreparation) => {
               onChange={event => setSearch(event.target.value)}
               placeholder="Buscar preparaciones..."
             />
-            {filteredPreparations(meetingPreparations.filter(
-              item => !isArchived(item)
-            )).length
-              ? filteredPreparations(meetingPreparations.filter(
-                  item => !isArchived(item)
-                )).map(preparationCard)
-              : <Empty
-                  icon={BookOpenText}
-                  title="Sin preparaciones"
-                  text="Crea una preparación para organizar tus comentarios y notas."
-                />}
+
+            {filteredPreparations(
+              meetingPreparations.filter(item => !isArchived(item))
+            ).length > 0 ? (
+              <div className="meetings-record-grid">
+                {filteredPreparations(
+                  meetingPreparations.filter(item => !isArchived(item))
+                ).map(preparationCard)}
+              </div>
+            ) : (
+              <Empty
+                icon={BookOpenText}
+                title="Sin preparaciones"
+                text="Crea una preparación para organizar tus comentarios y notas."
+              />
+            )}
           </>
         )}
 
