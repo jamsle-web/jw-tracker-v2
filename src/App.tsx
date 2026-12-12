@@ -2319,6 +2319,62 @@ const preparationCard = (item: MeetingPreparation) => (
         </summary>
 
         <div className="meetings-record-content">
+ {item.kind === "group-outing" && (
+  <>
+    {item.introduction && (
+      <div className="meetings-details">
+        <b>Introducción</b>
+        <p>{item.introduction}</p>
+      </div>
+    )}
+
+    {item.bibleText && (
+      <div className="meetings-details">
+        <b>Texto bíblico</b>
+        <p>{item.bibleText}</p>
+      </div>
+    )}
+
+    {item.durationMinutes != null && (
+      <div className="meetings-details">
+        <b>Duración prevista</b>
+        <p>{item.durationMinutes} minutos</p>
+      </div>
+    )}
+
+    {item.videoOrPublication && (
+      <div className="meetings-details">
+        <b>Vídeo o publicación</b>
+        <p>{item.videoOrPublication}</p>
+      </div>
+    )}
+
+    {item.questions?.length ? (
+      <div className="meetings-details">
+        <b>Preguntas para conversar</b>
+        <ul>
+          {item.questions.map((question, index) => (
+            <li key={index}>{question}</li>
+          ))}
+        </ul>
+      </div>
+    ) : null}
+
+    {item.groupInstructions && (
+      <div className="meetings-details">
+        <b>Instrucciones para el grupo</b>
+        <p>{item.groupInstructions}</p>
+      </div>
+    )}
+
+    {item.conclusion && (
+      <div className="meetings-details">
+        <b>Conclusión</b>
+        <p>{item.conclusion}</p>
+      </div>
+    )}
+  </>
+)}         
           {(item.generalNotes || item.notes) && (
             <div className="meetings-details">
               <b>Notas personales</b>
